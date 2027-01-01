@@ -410,6 +410,11 @@ Flat config (ESLint 9). Common rules applied:
 - `LayoutManager` class refactor: only class in the codebase; convert to a plain state type + pipeline of pure functions
   (`createLayout` → `computeColumnRowSizes` → `computeActualUsage` → `computeRadius` → ...). Large dedicated PR —
   use existing 301 tests as acceptance criteria. Do not mix with other changes.
+- `jest-canvas-mock` measures `TextMetrics.width` as `text.length` regardless of font size, so font algorithm tests
+  need a proportional stub: `src/test-utils/textMeasurement.ts` (width = chars × fontSize × 0.55, counts calls).
+- `react-hooks/preserve-manual-memoization` (React Compiler) flags `useMemo` deps derived from the mutable
+  `LayoutManager` even when render-local; use a targeted `eslint-disable` with rationale, as `Polystat.tsx` does.
+- `jest.spyOn(...).mockRestore()` clears `mock.calls` — read call counts before restoring the spy.
 
 ---
 

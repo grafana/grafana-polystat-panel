@@ -15,7 +15,6 @@ import {
   GrafanaTheme2,
   GrafanaTheme,
 } from '@grafana/data';
-import { includes as lodashIncludes } from 'lodash';
 import { DisplayModes, OperatorOptions, PolystatModel } from '../components/types';
 import { GLOBAL_FILL_COLOR_RGBA } from '../components/defaults';
 import { GetDecimalsForValue, SortVariableValuesByField, roundValue } from '../utils';
@@ -270,8 +269,8 @@ export const ApplyGlobalFormatting = (
   return data;
 };
 
-const FilterByGlobalDisplayMode = (data: any, globalDisplayMode: string): PolystatModel[] => {
-  const filteredMetrics: number[] = [];
+export const FilterByGlobalDisplayMode = (data: any, globalDisplayMode: string): PolystatModel[] => {
+  const removedIndexes = new Set<number>();
   const compositeMetrics: PolystatModel[] = [];
   if (globalDisplayMode !== 'all') {
     const dataLen = data.length;
@@ -282,16 +281,12 @@ const FilterByGlobalDisplayMode = (data: any, globalDisplayMode: string): Polyst
         compositeMetrics.push(item);
       }
       if (item.thresholdLevel < 1) {
-        // push the index number
-        filteredMetrics.push(i);
+        // mark the index for removal
+        removedIndexes.add(i);
       }
     }
-    // remove filtered metrics, use splice in reverse order
-    for (let i = data.length; i >= 0; i--) {
-      if (lodashIncludes(filteredMetrics, i)) {
-        data.splice(i, 1);
-      }
-    }
+    // remove marked metrics in a single pass
+    data = data.filter((_: PolystatModel, index: number) => !removedIndexes.has(index));
     if (data.length === 0) {
       if (compositeMetrics.length > 0) {
         // set data to be all of the composites

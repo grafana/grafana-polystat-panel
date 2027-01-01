@@ -5,8 +5,14 @@ import { FieldConfigSource, LoadingState, EventBusSrv, toDataFrame, FieldType } 
 import { PolystatPanel } from './PolystatPanel';
 import { createPolystatOptions } from '../test-utils/factory';
 
+// Records every renderTime prop Polystat receives so tests can compare identity across re-renders
+const mockRenderTimes: Date[] = [];
+
 jest.mock('./Polystat', () => ({
-  Polystat: (props: any) => <div data-testid="polystat-mock">{props.processedData?.length ?? 0} items</div>,
+  Polystat: (props: any) => {
+    mockRenderTimes.push(props.renderTime);
+    return <div data-testid="polystat-mock">{props.processedData?.length ?? 0} items</div>;
+  },
 }));
 
 // Polystat itself is mocked, so only the fields that steer data processing matter here.
@@ -152,5 +158,23 @@ describe('PolystatPanel', () => {
     render(<PolystatPanel {...(props as any)} />);
     const polystat = screen.getByTestId('polystat-mock');
     expect(polystat.textContent).toBe('2 items');
+  });
+});
+
+describe('renderTime', () => {
+  it('keeps the same renderTime across re-renders that bring no new data', () => {
+    const props = createProps();
+    const { rerender } = render(<PolystatPanel {...(props as any)} />);
+    const first = mockRenderTimes[mockRenderTimes.length - 1];
+    rerender(<PolystatPanel {...(props as any)} />);
+    expect(mockRenderTimes[mockRenderTimes.length - 1]).toBe(first);
+  });
+
+  it('refreshes renderTime when new data arrives', () => {
+    const props = createProps();
+    const { rerender } = render(<PolystatPanel {...(props as any)} />);
+    const first = mockRenderTimes[mockRenderTimes.length - 1];
+    rerender(<PolystatPanel {...(props as any)} data={createPanelData(LoadingState.Done)} />);
+    expect(mockRenderTimes[mockRenderTimes.length - 1]).not.toBe(first);
   });
 });

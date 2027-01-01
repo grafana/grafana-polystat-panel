@@ -14,6 +14,10 @@
 - Minimum supported Grafana version is now 12.4.0
 - Upgrade Grafana dependencies to v13 and use the function-based visualization suggestions API
 - Polygons now use more of the panel, up to 38% larger on wide panels
+- Reduced panel render cost on low-power hardware
+  - Font size search now uses a binary search: up to 235 canvas measurements per text element, cut to 9
+  - The text measurement canvas is created once and reused across calls
+- Re-renders that bring no new data or panel size no longer re-run the font scaling computation
 
 ### Fixed
 

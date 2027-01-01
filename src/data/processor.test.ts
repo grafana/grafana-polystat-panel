@@ -5,7 +5,9 @@ import {
   ApplyGlobalRegexPattern,
   processDefaultClickThrough,
   ApplyGlobalClickThrough,
+  FilterByGlobalDisplayMode,
 } from './processor';
+import { createPolystatModel } from '../test-utils/factory';
 
 describe('Main Processor', () => {
   let modelA: PolystatModel;
@@ -196,5 +198,43 @@ describe('Main Processor', () => {
       );
       expect(url).toBe('/d/test?current=A-series&other=B-series');
     });
+  });
+});
+
+describe('FilterByGlobalDisplayMode', () => {
+  const item = (overrides: Partial<PolystatModel> = {}) => createPolystatModel(overrides);
+
+  it('returns the data unchanged in "all" mode', () => {
+    const data = [item({ thresholdLevel: 0 }), item({ thresholdLevel: 2 })];
+    expect(FilterByGlobalDisplayMode(data, 'all')).toBe(data);
+  });
+
+  it('removes metrics whose threshold level has not been reached', () => {
+    const data = [
+      item({ thresholdLevel: 0 }),
+      item({ thresholdLevel: 2 }),
+      item({ thresholdLevel: 0 }),
+      item({ thresholdLevel: 1 }),
+    ];
+    const result = FilterByGlobalDisplayMode(data, 'triggered');
+    expect(result.map((metric) => metric.thresholdLevel)).toEqual([2, 1]);
+  });
+
+  it('returns an empty array when nothing is triggered and there are no composites', () => {
+    const data = [item({ thresholdLevel: 0 }), item({ thresholdLevel: 0 })];
+    expect(FilterByGlobalDisplayMode(data, 'triggered')).toEqual([]);
+  });
+
+  it('falls back to every composite when filtering removes all metrics', () => {
+    // quirk worth pinning: composites are rescued even when their own threshold level was not reached
+    const composite = item({ isComposite: true, thresholdLevel: 0, displayName: 'group' });
+    const data = [item({ thresholdLevel: 0 }), composite, item({ thresholdLevel: 0 })];
+    expect(FilterByGlobalDisplayMode(data, 'triggered')).toEqual([composite]);
+  });
+
+  it('keeps a triggered composite in place', () => {
+    const composite = item({ isComposite: true, thresholdLevel: 3 });
+    const data = [item({ thresholdLevel: 0 }), composite];
+    expect(FilterByGlobalDisplayMode(data, 'triggered')).toEqual([composite]);
   });
 });

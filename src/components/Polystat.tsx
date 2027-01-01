@@ -1,4 +1,4 @@
-import React, { useEffect, createRef, useCallback, useRef } from 'react';
+import React, { useEffect, createRef, useCallback, useRef, useMemo } from 'react';
 import { textUtil } from '@grafana/data';
 import { useStyles2, Portal, useTheme2 } from '@grafana/ui';
 import { symbol as d3symbol, symbolCircle, symbolSquare } from 'd3';
@@ -323,21 +323,44 @@ export const Polystat: React.FC<PolystatOptions> = (options) => {
   let hasShowTimeStampEnabled = options.globalShowTimestampEnabled;
   let hasShowValueEnabled = options.globalShowValueEnabled;
 
-  if (options.globalAutoScaleFonts) {
-    const result = AutoFontScaler({
-      fontFamily: options.globalTextFontFamily,
+  // AutoFontScaler measures every label, value, and timestamp on canvas. That measurement
+  // dominated render time on low-power hardware, so it only runs when one of its inputs
+  // actually changes: re-renders that bring the same data and dimensions reuse the result.
+  // The React Compiler cannot prove the LayoutManager-derived sizing values are render-stable
+  // because they come from a mutable object; they are render-local consts and the dependency
+  // list is complete, so the values cannot change unexpectedly between renders.
+  /* eslint-disable react-hooks/preserve-manual-memoization */
+  const fontScaling = useMemo(
+    () =>
+      options.globalAutoScaleFonts
+        ? AutoFontScaler({
+            fontFamily: options.globalTextFontFamily,
+            textAreaWidth,
+            textAreaHeight,
+            valueEnabled: hasShowValueEnabled,
+            showTimestamp: hasShowTimeStampEnabled,
+            data: options.processedData!,
+          })
+        : null,
+    [
+      options.globalAutoScaleFonts,
+      options.globalTextFontFamily,
       textAreaWidth,
       textAreaHeight,
-      valueEnabled: hasShowValueEnabled,
-      showTimestamp: hasShowTimeStampEnabled,
-      data: options.processedData!,
-    });
-    activeLabelFontSize = result.activeLabelFontSize;
-    activeValueFontSize = result.activeValueFontSize;
-    activeCompositeValueFontSize = result.activeCompositeValueFontSize;
-    activeTimestampFontSize = result.activeTimestampFontSize;
-    showEllipses = result.showEllipses;
-    numOfChars = result.numOfChars;
+      hasShowValueEnabled,
+      hasShowTimeStampEnabled,
+      options.processedData,
+    ]
+  );
+  /* eslint-enable react-hooks/preserve-manual-memoization */
+
+  if (fontScaling) {
+    activeLabelFontSize = fontScaling.activeLabelFontSize;
+    activeValueFontSize = fontScaling.activeValueFontSize;
+    activeCompositeValueFontSize = fontScaling.activeCompositeValueFontSize;
+    activeTimestampFontSize = fontScaling.activeTimestampFontSize;
+    showEllipses = fontScaling.showEllipses;
+    numOfChars = fontScaling.numOfChars;
   }
 
   // Flat-top: label above center where hex narrows toward side tips.

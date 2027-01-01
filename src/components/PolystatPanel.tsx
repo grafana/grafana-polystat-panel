@@ -75,6 +75,11 @@ export const PolystatPanel: React.FC<Props> = ({
       currentThemeV2
     );
   }, [data, fieldConfig, options, replaceVariables, currentThemeV1, currentThemeV2, timeZone]);
+  // The tooltip shows this as a fallback timestamp. Deriving it from the processed data keeps it
+  // stable across re-renders that bring no new data, instead of a fresh Date per render. The
+  // dependency is an intentional recompute trigger, not a value the callback reads.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const renderTime = useMemo(() => new Date(), [cachedProcessedData]);
 
   if (cachedProcessedData === undefined) {
     return <>Loading... please wait</>;
@@ -141,7 +146,7 @@ export const PolystatPanel: React.FC<Props> = ({
           panelWidth={width}
           panelHeight={height}
           radius={options.radius}
-          renderTime={new Date()}
+          renderTime={renderTime}
           globalShape={options.globalShape}
           sortByDirection={options.sortByDirection}
           sortByField={options.sortByField}
