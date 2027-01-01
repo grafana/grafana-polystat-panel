@@ -15,7 +15,6 @@ import {
   GrafanaTheme2,
   GrafanaTheme,
 } from '@grafana/data';
-import { includes as lodashIncludes } from 'lodash';
 import { DisplayModes, OperatorOptions, PolystatModel } from '../components/types';
 import { GLOBAL_FILL_COLOR_RGBA } from '../components/defaults';
 import { GetDecimalsForValue, SortVariableValuesByField, roundValue } from '../utils';
@@ -65,9 +64,8 @@ export function ProcessDataFrames(
   compositesGlobalAliasingEnabled: boolean,
   timeZone: string,
   themeV1: GrafanaTheme,
-  themeV2: GrafanaTheme2,
+  themeV2: GrafanaTheme2
 ): PolystatModel[] {
-
   // check if data contains a field called Time of type time
   let processedData = InsertTime(data.series);
   let internalData = [] as PolystatModel[];
@@ -91,7 +89,8 @@ export function ProcessDataFrames(
     globalShowTimestamp,
     globalShowTimestampFormat,
     timeZone,
-    themeV2);
+    themeV2
+  );
   // applies overrides and global thresholds (and mappings)
   internalData = ApplyOverrides(
     overrides,
@@ -112,7 +111,8 @@ export function ProcessDataFrames(
       replaceVariables,
       compositesGlobalAliasingEnabled,
       timeZone,
-      globalRegexPattern);
+      globalRegexPattern
+    );
   }
   // clickthroughs
   internalData = ApplyGlobalClickThrough(
@@ -196,7 +196,8 @@ export const processDefaultClickThrough = (
   index: number,
   globalClickthrough: string,
   data: PolystatModel[],
-  replaceVariables: InterpolateFunction): string => {
+  replaceVariables: InterpolateFunction
+): string => {
   let url = globalClickthrough;
   // apply both types of transforms, one targeted at the data item index, and secondly the nth variant
   url = ClickThroughTransformer.transformSingleMetric(index, url, data);
@@ -268,48 +269,29 @@ export const ApplyGlobalFormatting = (
   return data;
 };
 
-const FilterByGlobalDisplayMode = (data: any, globalDisplayMode: string): PolystatModel[] => {
-  const filteredMetrics: number[] = [];
-  const compositeMetrics: PolystatModel[] = [];
+// A metric is below threshold only when it carries a numeric level under 1. Undefined levels are
+// kept (undefined < 1 is false), and NaN levels are kept too (NaN < 1 is false) — both match the
+// comparisons the previous scan made.
+const isBelowThreshold = (item: PolystatModel) => item.thresholdLevel !== undefined && item.thresholdLevel < 1;
+
+export const FilterByGlobalDisplayMode = (data: PolystatModel[], globalDisplayMode: string): PolystatModel[] => {
   if (globalDisplayMode !== 'all') {
-    const dataLen = data.length;
-    for (let i = 0; i < dataLen; i++) {
-      const item = data[i];
-      // keep if composite
-      if (item.isComposite) {
-        compositeMetrics.push(item);
-      }
-      if (item.thresholdLevel < 1) {
-        // push the index number
-        filteredMetrics.push(i);
-      }
-    }
-    // remove filtered metrics, use splice in reverse order
-    for (let i = data.length; i >= 0; i--) {
-      if (lodashIncludes(filteredMetrics, i)) {
-        data.splice(i, 1);
-      }
-    }
-    if (data.length === 0) {
-      if (compositeMetrics.length > 0) {
-        // set data to be all of the composites
-        data = compositeMetrics;
-      }
-    }
+    const compositeMetrics = data.filter((item) => item.isComposite);
+    const triggered = data.filter((item) => !isBelowThreshold(item));
+    // if filtering removes everything, fall back to the composites
+    data = triggered.length > 0 ? triggered : compositeMetrics;
   }
   return data;
 };
 
 export const DataFrameToPolystat = (frame: DataFrame, globalOperator: string): PolystatModel[] => {
-
   const valueFields: Field[] = [];
   let newestTimestamp = 0;
 
   for (const aField of frame.fields) {
     if (aField.type === FieldType.number) {
       valueFields.push(aField);
-    }
-    else if (aField.type === FieldType.time) {
+    } else if (aField.type === FieldType.time) {
       // get the "newest" timestamp from data
       // check if timestamp is 0
       let aTimestamp = 0;
@@ -331,7 +313,7 @@ export const DataFrameToPolystat = (frame: DataFrame, globalOperator: string): P
   }
   if (newestTimestamp === 0) {
     // use current time if none is found
-    newestTimestamp = new Date().getTime()
+    newestTimestamp = new Date().getTime();
   }
   const models: PolystatModel[] = [];
 
@@ -384,4 +366,4 @@ export const DataFrameToPolystat = (frame: DataFrame, globalOperator: string): P
     models.push(model);
   }
   return models;
-}
+};

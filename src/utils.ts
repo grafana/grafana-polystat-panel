@@ -44,6 +44,29 @@ function GetDecimalsForValue(value: any, panelDecimals: any): { decimals: number
 }
 
 /**
+ * Binary search for the largest font size in [minFontPx, maxFontPx] for which fits() holds.
+ *
+ * Canvas text width grows monotonically with font size, so "the text fits in width W" is true for
+ * every size up to a threshold and false above it. The linear scan this replaced walked that
+ * threshold one pixel at a time (up to ~235 measurements); the search finds it in log2 steps.
+ */
+function largestFittingFontSize(minFontPx: number, maxFontPx: number, fits: (fontSize: number) => boolean): number {
+  let lo = minFontPx;
+  let hi = maxFontPx;
+  let best = 0;
+  while (lo <= hi) {
+    const mid = Math.ceil((lo + hi) / 2);
+    if (fits(mid)) {
+      best = mid;
+      lo = mid + 1;
+    } else {
+      hi = mid - 1;
+    }
+  }
+  return best;
+}
+
+/**
  * Find the largest font size (in pixels) that allows the string to fit in the given width.
  *
  * @param {String} text The text to be rendered.
@@ -54,23 +77,19 @@ function GetDecimalsForValue(value: any, panelDecimals: any): { decimals: number
  * @param {number} maxFontPx the largest acceptable font size in pixels
  */
 function getTextSizeForWidth(text: string, font: any, width: number, minFontPx: number, maxFontPx: number) {
-  let s = font.replace('?', maxFontPx);
-  let w = getTextWidth(text, s);
+  const s = font.replace('?', maxFontPx);
+  const w = getTextWidth(text, s);
   if (w <= width) {
     return maxFontPx;
   }
-  // pad width by 10px
-  width = width - 20;
-  // start from large to small, return 0 for no-fit
-  for (let fontSize = maxFontPx; fontSize >= minFontPx; fontSize--) {
-    s = font.replace('?', fontSize);
-    w = getTextWidth(text, s);
-    if (w < width) {
-      return Math.ceil(fontSize);
-    }
-  }
-  // 0 if no fit
-  return 0;
+  width = width - Math.max(2, Math.round(width * 0.05));
+  // binary search for the largest fitting size, 0 if no fit
+  const fitted = largestFittingFontSize(
+    minFontPx,
+    maxFontPx,
+    (fontSize) => getTextWidth(text, font.replace('?', fontSize)) < width
+  );
+  return fitted;
 }
 
 /**
@@ -92,27 +111,22 @@ function getTextSizeForWidthAndHeight(
   minFontPx: number,
   maxFontPx: number
 ) {
-  let s = font.replace('?', maxFontPx);
-  let w = getTextWidth(text, s);
+  const s = font.replace('?', maxFontPx);
+  const w = getTextWidth(text, s);
   //console.log(`getTextSizeForWidthAndHeight: width raw ${width}`);
-  // need to pad the width: use 95% of the space (leave 10% padding on each side)
-  // and ensure it is a whole number
-  width = Math.round(width * 0.95);
+  width = Math.round(width * 0.98);
   //console.log(`getTextSizeForWidthAndHeight: width reduced ${width}`);
   if (w <= width && maxFontPx <= height) {
     return maxFontPx;
   }
-  // start from large to small, return 0 for no-fit
-  for (let fontSize = maxFontPx; fontSize >= minFontPx; fontSize--) {
-    s = font.replace('?', fontSize);
-    w = getTextWidth(text, s);
-    // has to fit within the width of the text area, and not exceed the height
-    if (w < width && fontSize <= height) {
-      return Math.ceil(fontSize);
-    }
-  }
-  // 0 if no fit
-  return 0;
+  // binary search for the largest fitting size, 0 if no fit
+  // has to fit within the width of the text area, and not exceed the height
+  const fitted = largestFittingFontSize(
+    minFontPx,
+    maxFontPx,
+    (fontSize) => getTextWidth(text, font.replace('?', fontSize)) < width && fontSize <= height
+  );
+  return fitted;
 }
 
 /**
@@ -123,10 +137,16 @@ function getTextSizeForWidthAndHeight(
  *
  * @see https://stackoverflow.com/questions/118241/calculate-text-width-with-javascript/21015393#21015393
  */
+// One shared canvas serves every measurement. Allocating a canvas per call was the single
+// largest cost in low-power hardware CPU profiles: canvas creation plus context acquisition,
+// hundreds of times per panel render.
+let measureCanvas: HTMLCanvasElement | null = null;
+
 function getTextWidth(text: string, font: string) {
-  // re-use canvas object for better performance
-  const canvas = document.createElement('canvas');
-  const context = canvas.getContext('2d');
+  if (!measureCanvas) {
+    measureCanvas = document.createElement('canvas');
+  }
+  const context = measureCanvas.getContext('2d');
   if (context) {
     context.font = font;
     const metrics = context.measureText(text);
@@ -234,5 +254,5 @@ export {
   RGBToHex,
   SortVariableValuesByField,
   getTextOrValue,
-  roundValue
+  roundValue,
 };

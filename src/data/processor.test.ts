@@ -1,6 +1,13 @@
 import { PolystatModel } from '../components/types';
 import { FieldType, toDataFrame } from '@grafana/data';
-import { DataFrameToPolystat, ApplyGlobalRegexPattern, processDefaultClickThrough, ApplyGlobalClickThrough } from './processor';
+import {
+  DataFrameToPolystat,
+  ApplyGlobalRegexPattern,
+  processDefaultClickThrough,
+  ApplyGlobalClickThrough,
+  FilterByGlobalDisplayMode,
+} from './processor';
+import { createPolystatModel } from '../test-utils/factory';
 
 describe('Main Processor', () => {
   let modelA: PolystatModel;
@@ -106,11 +113,11 @@ describe('Main Processor', () => {
       const time = new Date().getTime();
       const frameSQL = toDataFrame({
         fields: [
-          { name: 'Time', type: FieldType.time, values: [time]},
-          { name: 'count', type: FieldType.number, values: [3], labels: {'severity': 'high'} },
-          { name: 'count', type: FieldType.number, values: [0], labels: { 'severity': 'low'} },
-          { name: 'count', type: FieldType.number, values: [5], labels: { 'severity': 'critical'} },
-          { name: 'count', type: FieldType.number, values: [2], labels: { 'severity': 'medium' } },
+          { name: 'Time', type: FieldType.time, values: [time] },
+          { name: 'count', type: FieldType.number, values: [3], labels: { severity: 'high' } },
+          { name: 'count', type: FieldType.number, values: [0], labels: { severity: 'low' } },
+          { name: 'count', type: FieldType.number, values: [5], labels: { severity: 'critical' } },
+          { name: 'count', type: FieldType.number, values: [2], labels: { severity: 'medium' } },
         ],
       });
       const model = DataFrameToPolystat(frameSQL, 'lastNotNull');
@@ -139,64 +146,36 @@ describe('Main Processor', () => {
   describe('Test processDefaultClickThrough', () => {
     const replaceVariables = (str: string) => {
       return str.replace(/\${machine}/g, 'machineA');
-    }
+    };
     const identityReplace = (str: string) => str;
     const globalClickthrough = '/d/dashboard?var-machine=${machine}';
     it('returns polystat model with global clickthrough applied', () => {
       // ensure not set
       modelA.clickThrough = '';
-      const newUrl = processDefaultClickThrough(
-        0,
-        globalClickthrough,
-        [modelA],
-        replaceVariables
-      );
+      const newUrl = processDefaultClickThrough(0, globalClickthrough, [modelA], replaceVariables);
       console.log(JSON.stringify(newUrl, null, 2));
       expect(newUrl).toEqual('/d/dashboard?var-machine=machineA');
     });
     it('returns polystat model with global clickthrough not applied', () => {
       // ensure not set
       modelA.clickThrough = '/d/dashboard-other?var-machine=${machine}';
-      const applied = ApplyGlobalClickThrough(
-        [modelA],
-        globalClickthrough,
-        false,
-        false,
-        false,
-        '',
-        replaceVariables
-        );
+      const applied = ApplyGlobalClickThrough([modelA], globalClickthrough, false, false, false, '', replaceVariables);
       expect(applied[0].clickThrough).toEqual('/d/dashboard-other?var-machine=${machine}');
     });
 
     it('replaces ${__cell_name} with encoded series name', () => {
-      const url = processDefaultClickThrough(
-        0,
-        '/d/test?name=${__cell_name}',
-        models,
-        identityReplace
-      );
+      const url = processDefaultClickThrough(0, '/d/test?name=${__cell_name}', models, identityReplace);
       expect(url).toBe('/d/test?name=A-series');
     });
 
     it('replaces ${__cell} with encoded formatted value', () => {
-      const url = processDefaultClickThrough(
-        0,
-        '/d/test?val=${__cell}',
-        models,
-        identityReplace
-      );
+      const url = processDefaultClickThrough(0, '/d/test?val=${__cell}', models, identityReplace);
       expect(url).toContain('/d/test?val=');
       expect(url).not.toContain('${__cell}');
     });
 
     it('replaces ${__cell:raw} with encoded raw value', () => {
-      const url = processDefaultClickThrough(
-        0,
-        '/d/test?raw=${__cell:raw}',
-        models,
-        identityReplace
-      );
+      const url = processDefaultClickThrough(0, '/d/test?raw=${__cell:raw}', models, identityReplace);
       expect(url).toBe('/d/test?raw=210');
     });
 
@@ -219,5 +198,56 @@ describe('Main Processor', () => {
       );
       expect(url).toBe('/d/test?current=A-series&other=B-series');
     });
+  });
+});
+
+describe('FilterByGlobalDisplayMode', () => {
+  const item = (overrides: Partial<PolystatModel> = {}) => createPolystatModel(overrides);
+
+  it('returns the data unchanged in "all" mode', () => {
+    const data = [item({ thresholdLevel: 0 }), item({ thresholdLevel: 2 })];
+    expect(FilterByGlobalDisplayMode(data, 'all')).toBe(data);
+  });
+
+  it('removes metrics whose threshold level has not been reached', () => {
+    const data = [
+      item({ thresholdLevel: 0 }),
+      item({ thresholdLevel: 2 }),
+      item({ thresholdLevel: 0 }),
+      item({ thresholdLevel: 1 }),
+    ];
+    const result = FilterByGlobalDisplayMode(data, 'triggered');
+    expect(result.map((metric) => metric.thresholdLevel)).toEqual([2, 1]);
+  });
+
+  it('returns an empty array when nothing is triggered and there are no composites', () => {
+    const data = [item({ thresholdLevel: 0 }), item({ thresholdLevel: 0 })];
+    expect(FilterByGlobalDisplayMode(data, 'triggered')).toEqual([]);
+  });
+
+  it('falls back to every composite when filtering removes all metrics', () => {
+    // quirk worth pinning: composites are rescued even when their own threshold level was not reached
+    const composite = item({ isComposite: true, thresholdLevel: 0, displayName: 'group' });
+    const data = [item({ thresholdLevel: 0 }), composite, item({ thresholdLevel: 0 })];
+    expect(FilterByGlobalDisplayMode(data, 'triggered')).toEqual([composite]);
+  });
+
+  it('keeps a triggered composite in place', () => {
+    const composite = item({ isComposite: true, thresholdLevel: 3 });
+    const data = [item({ thresholdLevel: 0 }), composite];
+    expect(FilterByGlobalDisplayMode(data, 'triggered')).toEqual([composite]);
+  });
+
+  it('keeps metrics whose threshold level is undefined', () => {
+    const data = [item({ thresholdLevel: undefined }), item({ thresholdLevel: 2 })];
+    expect(FilterByGlobalDisplayMode(data, 'triggered')).toEqual(data);
+  });
+
+  it('keeps metrics whose threshold level is NaN', () => {
+    // NaN < 1 is false, so a NaN level survives filtering like an undefined one
+    const data = [item({ thresholdLevel: NaN }), item({ thresholdLevel: 0 })];
+    const result = FilterByGlobalDisplayMode(data, 'triggered');
+    expect(result).toHaveLength(1);
+    expect(result[0].thresholdLevel).toBeNaN();
   });
 });

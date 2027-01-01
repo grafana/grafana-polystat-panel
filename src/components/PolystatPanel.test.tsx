@@ -3,78 +3,45 @@ import { render, screen } from '@testing-library/react';
 import { FieldConfigSource, LoadingState, EventBusSrv, toDataFrame, FieldType } from '@grafana/data';
 
 import { PolystatPanel } from './PolystatPanel';
-import { PolystatOptions, PolygonShapes, TimestampPositions, FontFamilies } from './types';
+import { createPolystatOptions } from '../test-utils/factory';
+
+// Records every renderTime prop Polystat receives so tests can compare identity across re-renders
+const mockRenderTimes: Date[] = [];
 
 jest.mock('./Polystat', () => ({
-  Polystat: (props: any) => <div data-testid="polystat-mock">{props.processedData?.length ?? 0} items</div>,
+  Polystat: (props: any) => {
+    mockRenderTimes.push(props.renderTime);
+    return <div data-testid="polystat-mock">{props.processedData?.length ?? 0} items</div>;
+  },
 }));
 
-const defaultOptions: PolystatOptions = {
-  autoSizeColumns: true,
-  autoSizeRows: true,
-  autoSizePolygons: true,
-  ellipseCharacters: 18,
-  ellipseEnabled: false,
-  globalAutoScaleFonts: true,
-  globalClickthrough: '',
-  globalClickthroughNewTabEnabled: true,
-  globalClickthroughSanitizedEnabled: true,
-  globalClickthroughCustomTargetEnabled: false,
-  globalClickthroughCustomTarget: '',
-  globalDecimals: 2,
-  globalDisplayMode: 'all',
-  globalDisplayTextTriggeredEmpty: 'OK',
-  globalFillColor: 'rgba(10, 85, 161, 1)',
-  globalLabelFontSize: 14,
-  globalValueFontSize: 22,
-  globalCompositeValueFontSize: 22,
-  globalGradientsEnabled: false,
-  globalOperator: 'mean',
-  globalPolygonBorderSize: 2,
-  globalPolygonBorderColor: 'rgba(0, 0, 0, 0)',
-  globalPolygonSize: '50',
-  globalRegexPattern: '',
-  globalShape: PolygonShapes.HEXAGON_POINTED_TOP,
-  globalShowValueEnabled: true,
-  globalShowTimestampEnabled: false,
-  globalShowTimestampFormat: 'HH:mm:ss',
-  globalShowTimestampFontSize: 12,
-  globalShowTimestampPosition: TimestampPositions.BELOW_VALUE,
-  globalShowTimestampYOffset: 0,
-  globalShowTooltipColumnHeadersEnabled: true,
-  globalTextFontAutoColor: '#000000',
-  globalTextFontAutoColorEnabled: true,
-  globalTextFontColor: '#000000',
-  globalTextFontFamily: FontFamilies.INTER,
-  globalThresholdsConfig: [],
-  globalTooltipsEnabled: true,
-  globalTooltipsShowTimestampEnabled: true,
-  globalTooltipsShowValueEnabled: true,
-  globalTooltipsFontFamily: FontFamilies.INTER,
-  globalUnitFormat: 'short',
-  layoutDisplayLimit: 100,
-  layoutNumColumns: 6,
-  layoutNumRows: 6,
-  panelHeight: 400,
-  panelWidth: 600,
-  panelId: 1,
-  radius: null,
-  sortByField: 'name',
-  sortByDirection: 0,
-  overrideConfig: { overrides: [] },
-  compositeGlobalAliasingEnabled: false,
-  compositeConfig: {
-    animationSpeed: '1500',
-    composites: [],
-    enabled: false,
-  },
-  tooltipPrimarySortDirection: 0,
-  tooltipPrimarySortByField: 'threshold',
-  tooltipSecondarySortDirection: 0,
-  tooltipSecondarySortByField: 'value',
-  tooltipDisplayMode: 'all',
-  tooltipDisplayTextTriggeredEmpty: 'OK',
-};
+// Polystat itself is mocked, so only the fields that steer data processing matter here.
+// These are the values that differ from the factory's neutral defaults.
+const makeOptions = () =>
+  createPolystatOptions({
+    globalClickthroughNewTabEnabled: true,
+    globalFillColor: 'rgba(10, 85, 161, 1)',
+    globalLabelFontSize: 14,
+    globalValueFontSize: 22,
+    globalCompositeValueFontSize: 22,
+    globalPolygonBorderSize: 2,
+    globalPolygonBorderColor: 'rgba(0, 0, 0, 0)',
+    globalShowTimestampFormat: 'HH:mm:ss',
+    globalTextFontAutoColorEnabled: true,
+    globalTextFontColor: '#000000',
+    globalTooltipsEnabled: true,
+    globalTooltipsShowTimestampEnabled: true,
+    layoutNumColumns: 6,
+    layoutNumRows: 6,
+    panelHeight: 400,
+    panelWidth: 600,
+    sortByDirection: 0,
+    compositeConfig: { animationSpeed: '1500', composites: [], enabled: false },
+    tooltipPrimarySortDirection: 0,
+    tooltipPrimarySortByField: 'threshold',
+    tooltipSecondarySortDirection: 0,
+    tooltipSecondarySortByField: 'value',
+  });
 
 const time = new Date('01 October 2022 10:28 UTC').getTime();
 
@@ -109,7 +76,7 @@ const createProps = (overrides: Record<string, any> = {}) => ({
     raw: { from: 'now-1h', to: 'now' },
   },
   timeZone: 'utc',
-  options: defaultOptions,
+  options: makeOptions(),
   transparent: false,
   width: 600,
   height: 400,
@@ -132,6 +99,16 @@ describe('PolystatPanel', () => {
     render(<PolystatPanel {...(props as any)} />);
     expect(screen.getByText('Loading... please wait')).toBeInTheDocument();
     expect(screen.queryByTestId('polystat-mock')).not.toBeInTheDocument();
+  });
+
+  it('retains rendered content when data transitions back to Loading on refresh', () => {
+    const props = createProps();
+    const { rerender } = render(<PolystatPanel {...(props as any)} />);
+    expect(screen.getByTestId('polystat-mock')).toBeInTheDocument();
+    rerender(<PolystatPanel {...(props as any)} data={createPanelData(LoadingState.Loading)} />);
+    // flash fix: the previously rendered content stays mounted during the refresh's Loading state
+    expect(screen.getByTestId('polystat-mock')).toBeInTheDocument();
+    expect(screen.queryByText('Loading... please wait')).not.toBeInTheDocument();
   });
 
   it('should render Polystat component when data is done', () => {
@@ -191,5 +168,23 @@ describe('PolystatPanel', () => {
     render(<PolystatPanel {...(props as any)} />);
     const polystat = screen.getByTestId('polystat-mock');
     expect(polystat.textContent).toBe('2 items');
+  });
+});
+
+describe('renderTime', () => {
+  it('keeps the same renderTime across re-renders that bring no new data', () => {
+    const props = createProps();
+    const { rerender } = render(<PolystatPanel {...(props as any)} />);
+    const first = mockRenderTimes[mockRenderTimes.length - 1];
+    rerender(<PolystatPanel {...(props as any)} />);
+    expect(mockRenderTimes[mockRenderTimes.length - 1]).toBe(first);
+  });
+
+  it('refreshes renderTime when new data arrives', () => {
+    const props = createProps();
+    const { rerender } = render(<PolystatPanel {...(props as any)} />);
+    const first = mockRenderTimes[mockRenderTimes.length - 1];
+    rerender(<PolystatPanel {...(props as any)} data={createPanelData(LoadingState.Done)} />);
+    expect(mockRenderTimes[mockRenderTimes.length - 1]).not.toBe(first);
   });
 });

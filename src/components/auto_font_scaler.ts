@@ -1,7 +1,6 @@
-import { PolystatModel } from "./types";
+import { PolystatModel } from './types';
 import { getTextSizeForWidthAndHeight } from '../utils';
 import { ELLIPSIS } from './defaults';
-
 
 // how many characters of the label to keep, tried longest first, when the whole label will not fit
 const TRUNCATION_LENGTHS = [18, 10, 6];
@@ -82,9 +81,10 @@ export const AutoFontScaler = ({
   }
 
   // same for the value and timestamp option, also check for sub metrics size in case of composite
-  let {maxValue, maxTimestamp} = getMaxValueAndTimestamp(data);
+  let { maxValue, maxTimestamp } = getMaxValueAndTimestamp(data);
   //console.log(`AutoFontScaler maxValue ${maxValue}`);
-  // assume no timestamp
+  // two lines to be displayed, so the value gets its share of the space instead of all of it
+  const valueHeight = showTimestamp ? textAreaHeight * valueHeightShare : textAreaHeight;
   let activeValueFontSize = computeTextFontSize(
     maxValue,
     fontFamily,
@@ -92,21 +92,9 @@ export const AutoFontScaler = ({
     maxFont,
     maxLinesToDisplay,
     textAreaWidth,
-    textAreaHeight
+    valueHeight
   );
   //console.log(`calc activeValueFontSize ${activeValueFontSize}`);
-  if (showTimestamp) {
-    // two lines to be displayed, so the value gets its share of the space instead of all of it
-    activeValueFontSize = computeTextFontSize(
-      maxValue,
-      fontFamily,
-      minFont,
-      maxFont,
-      maxLinesToDisplay,
-      textAreaWidth,
-      (textAreaHeight * valueHeightShare)
-    );
-  }
   // timestamp shares the same space as the value, but is always smaller
   let activeTimestampFontSize = computeTextFontSize(
     maxTimestamp,
@@ -115,7 +103,7 @@ export const AutoFontScaler = ({
     maxFont,
     maxLinesToDisplay,
     textAreaWidth,
-    (textAreaHeight * timestampHeightShare)
+    textAreaHeight * timestampHeightShare
   );
 
   if (activeTimestampFontSize < minFont) {
@@ -153,7 +141,8 @@ export const AutoFontScaler = ({
     activeCompositeValueFontSize,
     activeTimestampFontSize,
     showEllipses,
-    numOfChars };
+    numOfChars,
+  };
 };
 
 /**
@@ -213,7 +202,7 @@ const getMaxValueAndTimestamp = (data: PolystatModel[]) => {
       }
     }
   }
-  return {maxValue, maxTimestamp};
+  return { maxValue, maxTimestamp };
 };
 
 const computeTextFontSize = (
@@ -233,5 +222,5 @@ const computeTextFontSize = (
     minFont,
     maxFont
   );
-  return (computedSize);
+  return computedSize;
 };
