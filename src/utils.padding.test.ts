@@ -8,20 +8,17 @@
 import 'jest-canvas-mock';
 
 import { getTextSizeForWidth } from './utils';
+import { installTextMeasurementStub, TextMeasurementStub } from './test-utils/textMeasurement';
 
-const CHAR_WIDTH_RATIO = 0.5;
+let stub: TextMeasurementStub;
 
 beforeEach(() => {
-  const context = document.createElement('canvas').getContext('2d')!;
-  jest.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(context);
-  jest.spyOn(context, 'measureText').mockImplementation((text: string) => {
-    const fontSize = parseFloat(context.font);
-    return { width: text.length * fontSize * CHAR_WIDTH_RATIO } as TextMetrics;
-  });
+  // 0.5em per char keeps the pinned expectations in this file exact; width model: see test-utils
+  stub = installTextMeasurementStub({ charWidthFactor: 0.5 });
 });
 
 afterEach(() => {
-  jest.restoreAllMocks();
+  stub.restore();
 });
 
 describe('getTextSizeForWidth proportional padding', () => {

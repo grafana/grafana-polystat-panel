@@ -9,11 +9,15 @@
 export const CHAR_WIDTH_FACTOR = 0.55;
 
 /** Width of `text` rendered at the font size carried by `font` (e.g. "bold 53px Inter"). */
-export const measureTextWidth = (text: string, font: string): number => {
+export const measureTextWidth = (text: string, font: string, charWidthFactor: number = CHAR_WIDTH_FACTOR): number => {
   const match = font.match(/(\d+(?:\.\d+)?)px/);
   const fontSize = match ? parseFloat(match[1]) : 0;
-  return text.length * fontSize * CHAR_WIDTH_FACTOR;
+  return text.length * fontSize * charWidthFactor;
 };
+
+export interface TextMeasurementStubOptions {
+  charWidthFactor?: number;
+}
 
 export interface TextMeasurementStub {
   getCount: () => number;
@@ -21,7 +25,8 @@ export interface TextMeasurementStub {
   restore: () => void;
 }
 
-export const installTextMeasurementStub = (): TextMeasurementStub => {
+export const installTextMeasurementStub = (options: TextMeasurementStubOptions = {}): TextMeasurementStub => {
+  const charWidthFactor = options.charWidthFactor ?? CHAR_WIDTH_FACTOR;
   const originalGetContext = HTMLCanvasElement.prototype.getContext;
   let count = 0;
 
@@ -33,7 +38,7 @@ export const installTextMeasurementStub = (): TextMeasurementStub => {
       font: '',
       measureText(text: string) {
         count++;
-        return { width: measureTextWidth(text, context.font) };
+        return { width: measureTextWidth(text, context.font, charWidthFactor) };
       },
     };
     return context as unknown as CanvasRenderingContext2D;

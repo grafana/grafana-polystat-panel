@@ -5,24 +5,17 @@ import { AutoFontScaler, AutoFontScalerOptions } from './auto_font_scaler';
 import { PolystatModel } from './types';
 import { getTextWidth } from '../utils';
 import { createPolystatModel } from '../test-utils/factory';
+import { installTextMeasurementStub, TextMeasurementStub } from '../test-utils/textMeasurement';
 
-// jest-canvas-mock measures every string as text.length regardless of font size, which makes the
-// font search in getTextSizeForWidthAndHeight return the same number for every input. Measure
-// 0.6em per character instead so the search actually varies.
-const CHAR_WIDTH_RATIO = 0.6;
+let stub: TextMeasurementStub;
 
 beforeEach(() => {
-  // getTextWidth builds a canvas per call, and the search calls it once per size from 240 down to 6
-  const context = document.createElement('canvas').getContext('2d')!;
-  jest.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(context);
-  jest.spyOn(context, 'measureText').mockImplementation((text: string) => {
-    const fontSize = parseFloat(context.font);
-    return { width: text.length * fontSize * CHAR_WIDTH_RATIO } as TextMetrics;
-  });
+  // 0.6em per char keeps the pinned expectations in this file exact; width model: see test-utils
+  stub = installTextMeasurementStub({ charWidthFactor: 0.6 });
 });
 
 afterEach(() => {
-  jest.restoreAllMocks();
+  stub.restore();
 });
 
 const makeComposite = (members: PolystatModel[]): PolystatModel =>

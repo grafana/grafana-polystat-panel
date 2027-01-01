@@ -1,10 +1,7 @@
 import { getTextSizeForWidth, getTextSizeForWidthAndHeight, getTextWidth } from './utils';
 import { installTextMeasurementStub, measureTextWidth, TextMeasurementStub } from './test-utils/textMeasurement';
 
-// jest-canvas-mock reports TextMetrics.width as text.length no matter the font size, which makes
-// font-sizing algorithms behave as if every size measured the same. The stub measures width as
-// characters * fontSize * CHAR_WIDTH_FACTOR instead, so the search for a fitting size has a real
-// threshold to find, and counts every measureText call it makes.
+// width model + call counting: see the test-utils/textMeasurement.ts docblock
 let stub: TextMeasurementStub;
 
 beforeEach(() => {

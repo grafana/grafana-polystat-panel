@@ -269,30 +269,13 @@ export const ApplyGlobalFormatting = (
   return data;
 };
 
-export const FilterByGlobalDisplayMode = (data: any, globalDisplayMode: string): PolystatModel[] => {
-  const removedIndexes = new Set<number>();
-  const compositeMetrics: PolystatModel[] = [];
+export const FilterByGlobalDisplayMode = (data: PolystatModel[], globalDisplayMode: string): PolystatModel[] => {
   if (globalDisplayMode !== 'all') {
-    const dataLen = data.length;
-    for (let i = 0; i < dataLen; i++) {
-      const item = data[i];
-      // keep if composite
-      if (item.isComposite) {
-        compositeMetrics.push(item);
-      }
-      if (item.thresholdLevel < 1) {
-        // mark the index for removal
-        removedIndexes.add(i);
-      }
-    }
-    // remove marked metrics in a single pass
-    data = data.filter((_: PolystatModel, index: number) => !removedIndexes.has(index));
-    if (data.length === 0) {
-      if (compositeMetrics.length > 0) {
-        // set data to be all of the composites
-        data = compositeMetrics;
-      }
-    }
+    const compositeMetrics = data.filter((item) => item.isComposite);
+    // items with an undefined threshold level are kept (undefined < 1 is false), matching the previous scan
+    const triggered = data.filter((item) => !(item.thresholdLevel !== undefined && item.thresholdLevel < 1));
+    // if filtering removes everything, fall back to the composites
+    data = triggered.length > 0 ? triggered : compositeMetrics;
   }
   return data;
 };
