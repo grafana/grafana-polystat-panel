@@ -267,8 +267,6 @@ export const Polystat: React.FC<PolystatOptions> = (options) => {
   if (diameterY < diameterX) {
     innerArea = diameterY * diameterY;
   }
-  // square and circle do not use this
-  const symbol = d3symbol().size(innerArea);
 
   let customShape: string;
   switch (options.globalShape) {
@@ -279,10 +277,10 @@ export const Polystat: React.FC<PolystatOptions> = (options) => {
       customShape = hexFlatTopPath(radius);
       break;
     case PolygonShapes.CIRCLE:
-      customShape = symbol.type(symbolCircle)() ?? '';
+      customShape = d3symbol().size(innerArea).type(symbolCircle)() ?? '';
       break;
     case PolygonShapes.SQUARE:
-      customShape = symbol.type(symbolSquare)() ?? '';
+      customShape = d3symbol().size(innerArea).type(symbolSquare)() ?? '';
       break;
     default:
       customShape = hexPointedTopPath(radius);
@@ -527,7 +525,12 @@ export const Polystat: React.FC<PolystatOptions> = (options) => {
     );
   };
 
-  const getValueContent = (item: PolystatModel, index: number, coords: { x: number; y: number }) => {
+  const getValueContent = (
+    item: PolystatModel,
+    index: number,
+    coords: { x: number; y: number },
+    compositeContent: string[] | null
+  ) => {
     // default
     let verticalAlignment = alignments.valueWithLabelTextAlignment;
     // check if showTimeStamp is enabled
@@ -549,7 +552,7 @@ export const Polystat: React.FC<PolystatOptions> = (options) => {
     let valueContent = '';
     if (item.isComposite) {
       if (item.showValue) {
-        valueContent = formatCompositeValueAndTimestamp(0, item, options.globalDisplayTextTriggeredEmpty)[0];
+        valueContent = compositeContent ? compositeContent[0] : '';
       }
     } else {
       if (options.globalShowValueEnabled) {
@@ -580,7 +583,12 @@ export const Polystat: React.FC<PolystatOptions> = (options) => {
     );
   };
 
-  const getTimestampForValueContent = (item: PolystatModel, index: number, coords: { x: number; y: number }) => {
+  const getTimestampForValueContent = (
+    item: PolystatModel,
+    index: number,
+    coords: { x: number; y: number },
+    compositeContent: string[] | null
+  ) => {
     // TODO: the offset should be put inside the item also to handle overrides and composites correctly
     const timestampYOffset = isNaN(options.globalShowTimestampYOffset) ? 0 : options.globalShowTimestampYOffset;
     let verticalAlignment = alignments.timestampAlignment - timestampLineSpacing + timestampYOffset;
@@ -619,9 +627,7 @@ export const Polystat: React.FC<PolystatOptions> = (options) => {
         }}
       >
         {options.globalShowTimestampEnabled &&
-          (item.isComposite
-            ? formatCompositeValueAndTimestamp(0, item, options.globalDisplayTextTriggeredEmpty)[1]
-            : item.timestampFormatted)}
+          (item.isComposite ? (compositeContent?.[1] ?? '') : item.timestampFormatted)}
       </text>
     );
   };
@@ -659,6 +665,12 @@ export const Polystat: React.FC<PolystatOptions> = (options) => {
             const useUrl = item.sanitizeURLEnabled ? item.sanitizedURL : item.clickThrough;
             // determine if a target is required
             const resolvedClickthroughTarget = resolveClickThroughTarget(item);
+            // a composite's value and timestamp text come from the same formatted member; build
+            // the pair once per render instead of formatting (and sanitizing) it twice
+            const compositeContent =
+              item.isComposite && (item.showValue || options.globalShowTimestampEnabled)
+                ? formatCompositeValueAndTimestamp(0, item, options.globalDisplayTextTriggeredEmpty)
+                : null;
             // build the shape once; wrapping it in an anchor is what varies
             let shape = drawShape(index, options.globalShape);
             if (useUrl.length > 0) {
@@ -676,8 +688,8 @@ export const Polystat: React.FC<PolystatOptions> = (options) => {
               <React.Fragment key={`polystat-item-${uniquePanelId}-${index}`}>
                 {shape}
                 {getLabelContent(item, index, coords)}
-                {getValueContent(item, index, coords)}
-                {getTimestampForValueContent(item, index, coords)}
+                {getValueContent(item, index, coords, compositeContent)}
+                {getTimestampForValueContent(item, index, coords, compositeContent)}
               </React.Fragment>
             );
           })}

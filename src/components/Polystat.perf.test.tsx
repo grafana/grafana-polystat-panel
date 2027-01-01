@@ -1,5 +1,6 @@
 import React from 'react';
 import { render } from '@testing-library/react';
+import { textUtil } from '@grafana/data';
 
 import { Polystat } from './Polystat';
 import { createPolystatModel, createPolystatOptions } from '../test-utils/factory';
@@ -8,8 +9,9 @@ import { installTextMeasurementStub, TextMeasurementStub } from '../test-utils/t
 /**
  * Render-cost guards for the layout pipeline. AutoFontScaler measures every label, value, and
  * timestamp on canvas; that measurement dominated panel render time on low-power hardware. These
- * tests pin two properties: one render performs a bounded number of measurements, and a re-render
- * that changes nothing performs none.
+ * tests pin three properties: one render performs a bounded number of measurements, a re-render
+ * that changes nothing performs none, and a composite's value/timestamp pair is formatted once
+ * per render instead of twice.
  */
 let stub: TextMeasurementStub;
 
@@ -58,5 +60,38 @@ describe('Polystat render cost', () => {
     const before = stub.getCount();
     rerender(<Polystat {...options} panelWidth={300} />);
     expect(stub.getCount()).toBeGreaterThan(before);
+  });
+
+  it('sanitizes the composite value and timestamp pair once per render', () => {
+    const options = createPolystatOptions({
+      globalShowTimestampEnabled: true,
+      processedData: [
+        createPolystatModel({
+          name: 'composite-a',
+          displayName: 'composite-a',
+          isComposite: true,
+          showValue: true,
+          displayMode: 'all',
+          members: [
+            createPolystatModel({
+              name: 'member-a',
+              displayName: 'member-a',
+              valueFormatted: '10.00',
+              timestampFormatted: '10:00:00',
+            }),
+          ],
+        }),
+      ],
+    });
+    const { rerender } = render(<Polystat {...options} />);
+    // the first render settles animation state; count one settled render pass
+    const sanitizeSpy = jest.spyOn(textUtil, 'sanitize');
+    try {
+      rerender(<Polystat {...options} />);
+      // value and timestamp text come from the same formatted member pair
+      expect(sanitizeSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      sanitizeSpy.mockRestore();
+    }
   });
 });
