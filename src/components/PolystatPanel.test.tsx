@@ -101,6 +101,16 @@ describe('PolystatPanel', () => {
     expect(screen.queryByTestId('polystat-mock')).not.toBeInTheDocument();
   });
 
+  it('retains rendered content when data transitions back to Loading on refresh', () => {
+    const props = createProps();
+    const { rerender } = render(<PolystatPanel {...(props as any)} />);
+    expect(screen.getByTestId('polystat-mock')).toBeInTheDocument();
+    rerender(<PolystatPanel {...(props as any)} data={createPanelData(LoadingState.Loading)} />);
+    // flash fix: the previously rendered content stays mounted during the refresh's Loading state
+    expect(screen.getByTestId('polystat-mock')).toBeInTheDocument();
+    expect(screen.queryByText('Loading... please wait')).not.toBeInTheDocument();
+  });
+
   it('should render Polystat component when data is done', () => {
     const props = createProps();
     render(<PolystatPanel {...(props as any)} />);

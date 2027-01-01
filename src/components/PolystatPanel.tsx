@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useRef } from 'react';
 
 import { PanelProps, GrafanaTheme2, LoadingState } from '@grafana/data';
 import { PolystatOptions, PolystatModel } from './types';
@@ -40,11 +40,20 @@ export const PolystatPanel: React.FC<Props> = ({
   const styles = useStyles2(getComponentStyles);
   const currentThemeV1 = useTheme(); // V8
   const currentThemeV2 = useTheme2(); // V9+
+  // Retain the last successfully processed data across non-Done states: during interval
+  // refreshes data.state flips to Loading while the query re-runs, and discarding the
+  // rendered content there makes the panel flash empty/loading on every refresh cycle.
+  // The placeholder now shows only when no data has ever been rendered. The ref write
+  // inside the memo is idempotent — a re-render with the same inputs writes the same value.
+  const lastProcessedDataRef = useRef<PolystatModel[] | undefined>(undefined);
   const cachedProcessedData = useMemo<PolystatModel[] | undefined>(() => {
     if (data.state !== LoadingState.Done) {
-      return undefined;
+      // The ref carries the last committed good value; this render was triggered by a prop
+      // change, so the ref is not a reactive render input.
+      // eslint-disable-next-line react-hooks/refs
+      return lastProcessedDataRef.current;
     }
-    return ProcessDataFrames(
+    const processed = ProcessDataFrames(
       options.compositeConfig.enabled,
       options.compositeConfig.composites,
       options.overrideConfig.overrides,
@@ -74,6 +83,9 @@ export const PolystatPanel: React.FC<Props> = ({
       currentThemeV1,
       currentThemeV2
     );
+    // eslint-disable-next-line react-hooks/refs -- idempotent carrier write; same inputs write the same value
+    lastProcessedDataRef.current = processed;
+    return processed;
   }, [data, fieldConfig, options, replaceVariables, currentThemeV1, currentThemeV2, timeZone]);
   // The tooltip shows this as a fallback timestamp. Deriving it from the processed data keeps it
   // stable across re-renders that bring no new data, instead of a fresh Date per render. The

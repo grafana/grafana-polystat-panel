@@ -25,6 +25,8 @@
 - Setting rows or columns higher than the number of metrics no longer shrinks the polygons
 - Composite animation no longer skips a metric
 - Fixed edge case where ellipses truncation could escape polygon boundaries
+- Panel content is retained during interval-refresh loading states instead of flashing the
+  loading placeholder; the placeholder now shows only when no data has ever been rendered
 
 ## v2.1.16
 
