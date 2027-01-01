@@ -1,7 +1,6 @@
 import React, { useEffect, createRef, useCallback, useRef, useMemo } from 'react';
 import { textUtil } from '@grafana/data';
 import { useStyles2, Portal, useTheme2 } from '@grafana/ui';
-import { symbol as d3symbol, symbolCircle, symbolSquare } from 'd3';
 import { orderBy as lodashOrderBy } from 'lodash';
 import { Tooltip as ReactTooltip } from 'react-tooltip';
 
@@ -96,27 +95,30 @@ export const Polystat: React.FC<PolystatOptions> = (options) => {
       ) {
         isValueAnimated = true;
       }
-      if (isValueAnimated && options.processedData && animationRefs.length > 0 && animationRefs[index].current) {
-        const item = options.processedData[index];
-        const val = formatCompositeValueAndTimestamp(metricIndex, item, options.globalDisplayTextTriggeredEmpty)[0];
-        if (animationRefs[index].current.innerHTML !== null) {
-          // eslint-disable-next-line react-hooks/immutability
-          animationRefs[index].current.innerHTML = val;
-        }
+      // the value and timestamp writes draw from the same formatted member pair; format once per
+      // tick instead of sanitizing the same string twice through DOMPurify
+      const valueTarget =
+        isValueAnimated && options.processedData && animationRefs.length > 0 ? animationRefs[index].current : null;
+      const timestampTarget =
+        options.globalShowTimestampEnabled && options.processedData && animationTimestampRefs.length > 0
+          ? animationTimestampRefs[index].current
+          : null;
+      const tickContent =
+        valueTarget || timestampTarget
+          ? formatCompositeValueAndTimestamp(
+              metricIndex,
+              options.processedData![index],
+              options.globalDisplayTextTriggeredEmpty
+            )
+          : null;
+      if (valueTarget && tickContent && valueTarget.innerHTML !== null) {
+        // eslint-disable-next-line react-hooks/immutability
+        valueTarget.innerHTML = tickContent[0];
       }
       // currently global setting determines if timestamp is animated
-      if (
-        options.globalShowTimestampEnabled &&
-        options.processedData &&
-        animationTimestampRefs.length > 0 &&
-        animationTimestampRefs[index].current
-      ) {
-        const item = options.processedData[index];
-        const ts = formatCompositeValueAndTimestamp(metricIndex, item, options.globalDisplayTextTriggeredEmpty)[1];
-        if (animationTimestampRefs[index].current.innerHTML !== null) {
-          // eslint-disable-next-line react-hooks/immutability
-          animationTimestampRefs[index].current.innerHTML = ts;
-        }
+      if (timestampTarget && tickContent && timestampTarget.innerHTML !== null) {
+        // eslint-disable-next-line react-hooks/immutability
+        timestampTarget.innerHTML = tickContent[1];
       }
       metricIndex++;
       if (options.processedData && options.processedData[index] && options.processedData[index].members.length) {
@@ -258,15 +260,6 @@ export const Polystat: React.FC<PolystatOptions> = (options) => {
 
   // text area size drives the fontsize, and narrows with the shape
   const { textAreaWidth, textAreaHeight } = lm.getTextArea();
-  // symbols use the area for their size
-  let innerArea = diameterX * diameterY;
-  // use the smallest of diameterX or Y
-  if (diameterX < diameterY) {
-    innerArea = diameterX * diameterX;
-  }
-  if (diameterY < diameterX) {
-    innerArea = diameterY * diameterY;
-  }
 
   let customShape: string;
   switch (options.globalShape) {
@@ -277,10 +270,9 @@ export const Polystat: React.FC<PolystatOptions> = (options) => {
       customShape = hexFlatTopPath(radius);
       break;
     case PolygonShapes.CIRCLE:
-      customShape = d3symbol().size(innerArea).type(symbolCircle)() ?? '';
-      break;
     case PolygonShapes.SQUARE:
-      customShape = d3symbol().size(innerArea).type(symbolSquare)() ?? '';
+      // circles and squares render their own elements; drawShape never reads the path
+      customShape = '';
       break;
     default:
       customShape = hexPointedTopPath(radius);
