@@ -77,18 +77,19 @@ function largestFittingFontSize(minFontPx: number, maxFontPx: number, fits: (fon
  * @param {number} maxFontPx the largest acceptable font size in pixels
  */
 function getTextSizeForWidth(text: string, font: any, width: number, minFontPx: number, maxFontPx: number) {
-  let s = font.replace('?', maxFontPx);
-  let w = getTextWidth(text, s);
+  const s = font.replace('?', maxFontPx);
+  const w = getTextWidth(text, s);
   if (w <= width) {
     return maxFontPx;
   }
   width = width - Math.max(2, Math.round(width * 0.05));
   // binary search for the largest fitting size, 0 if no fit
-  const fitted = largestFittingFontSize(minFontPx, maxFontPx, (fontSize) => {
-    s = font.replace('?', fontSize);
-    return getTextWidth(text, s) < width;
-  });
-  return fitted > 0 ? Math.ceil(fitted) : 0;
+  const fitted = largestFittingFontSize(
+    minFontPx,
+    maxFontPx,
+    (fontSize) => getTextWidth(text, font.replace('?', fontSize)) < width
+  );
+  return fitted;
 }
 
 /**
@@ -110,8 +111,8 @@ function getTextSizeForWidthAndHeight(
   minFontPx: number,
   maxFontPx: number
 ) {
-  let s = font.replace('?', maxFontPx);
-  let w = getTextWidth(text, s);
+  const s = font.replace('?', maxFontPx);
+  const w = getTextWidth(text, s);
   //console.log(`getTextSizeForWidthAndHeight: width raw ${width}`);
   width = Math.round(width * 0.98);
   //console.log(`getTextSizeForWidthAndHeight: width reduced ${width}`);
@@ -119,13 +120,13 @@ function getTextSizeForWidthAndHeight(
     return maxFontPx;
   }
   // binary search for the largest fitting size, 0 if no fit
-  const fitted = largestFittingFontSize(minFontPx, maxFontPx, (fontSize) => {
-    s = font.replace('?', fontSize);
-    w = getTextWidth(text, s);
-    // has to fit within the width of the text area, and not exceed the height
-    return w < width && fontSize <= height;
-  });
-  return fitted > 0 ? Math.ceil(fitted) : 0;
+  // has to fit within the width of the text area, and not exceed the height
+  const fitted = largestFittingFontSize(
+    minFontPx,
+    maxFontPx,
+    (fontSize) => getTextWidth(text, font.replace('?', fontSize)) < width && fontSize <= height
+  );
+  return fitted;
 }
 
 /**
