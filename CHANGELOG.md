@@ -18,6 +18,7 @@
   - Font size search now uses a binary search: up to 235 canvas measurements per text element, cut to 9
   - The text measurement canvas is created once and reused across calls
 - Re-renders that bring no new data or panel size no longer re-run the font scaling computation
+- Tooltip fallback timestamp now reflects when the data was processed instead of when the panel rendered
 
 ### Fixed
 
