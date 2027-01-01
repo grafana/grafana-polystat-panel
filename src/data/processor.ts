@@ -269,11 +269,15 @@ export const ApplyGlobalFormatting = (
   return data;
 };
 
+// A metric is below threshold only when it carries a numeric level under 1. Undefined levels are
+// kept (undefined < 1 is false), and NaN levels are kept too (NaN < 1 is false) — both match the
+// comparisons the previous scan made.
+const isBelowThreshold = (item: PolystatModel) => item.thresholdLevel !== undefined && item.thresholdLevel < 1;
+
 export const FilterByGlobalDisplayMode = (data: PolystatModel[], globalDisplayMode: string): PolystatModel[] => {
   if (globalDisplayMode !== 'all') {
     const compositeMetrics = data.filter((item) => item.isComposite);
-    // items with an undefined threshold level are kept (undefined < 1 is false), matching the previous scan
-    const triggered = data.filter((item) => !(item.thresholdLevel !== undefined && item.thresholdLevel < 1));
+    const triggered = data.filter((item) => !isBelowThreshold(item));
     // if filtering removes everything, fall back to the composites
     data = triggered.length > 0 ? triggered : compositeMetrics;
   }

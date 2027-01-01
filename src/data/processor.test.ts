@@ -237,4 +237,17 @@ describe('FilterByGlobalDisplayMode', () => {
     const data = [item({ thresholdLevel: 0 }), composite];
     expect(FilterByGlobalDisplayMode(data, 'triggered')).toEqual([composite]);
   });
+
+  it('keeps metrics whose threshold level is undefined', () => {
+    const data = [item({ thresholdLevel: undefined }), item({ thresholdLevel: 2 })];
+    expect(FilterByGlobalDisplayMode(data, 'triggered')).toEqual(data);
+  });
+
+  it('keeps metrics whose threshold level is NaN', () => {
+    // NaN < 1 is false, so a NaN level survives filtering like an undefined one
+    const data = [item({ thresholdLevel: NaN }), item({ thresholdLevel: 0 })];
+    const result = FilterByGlobalDisplayMode(data, 'triggered');
+    expect(result).toHaveLength(1);
+    expect(result[0].thresholdLevel).toBeNaN();
+  });
 });
